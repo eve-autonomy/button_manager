@@ -249,15 +249,16 @@ void ButtonManager::onTimer()
   abnormal_input_detector_->update(this->now().seconds(), port_value_, is_driving_);
 
   // Leave a history in the log (syslog) at every state change. Not logged every cycle.
-  // A press >= max_allowable_period_of_pressing (15 sec, invalid for engage) is already logged
-  // as "button stack error" by the existing ButtonState handling. It is independent of the MRM
-  // (mrm_after_press_sec), so only the warning is added here.
+  // NOTE: the existing "button stack error" (ButtonState) is a different thing. It tells that
+  // the button was pressed for max_allowable_period_of_pressing or longer while waiting for the
+  // engage. The stuck / chatter here is the abnormal input while driving (e.g. a short circuit),
+  // so the MRM of both of them is logged here.
   const auto & s = abnormal_input_detector_->status();
-  if (s.mrm && !prev_mrm_ && !s.stuck) {
-    // MRM by the continuing chattering (the MRM by the stuck is logged as "button stack error")
+  if (s.mrm && !prev_mrm_) {
     RCLCPP_ERROR(
-      get_logger(), "[ButtonManager::AbnormalInput][button:%s]button is chattering: MRM (%.1f sec)",
-      get_name(), s.chatter_duration_sec);
+      get_logger(), "[ButtonManager::AbnormalInput][button:%s]%s: MRM (%.1f sec)", get_name(),
+      s.stuck ? "button is stuck" : "button is chattering",
+      s.stuck ? s.press_duration_sec : s.chatter_duration_sec);
   } else if (s.warning && !prev_warning_ && !prev_mrm_) {
     RCLCPP_WARN(
       get_logger(), "[ButtonManager::AbnormalInput][button:%s]%s: warning", get_name(),
