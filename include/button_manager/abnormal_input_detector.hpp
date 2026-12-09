@@ -40,6 +40,9 @@ struct AbnormalInputParams
   double chatter_window_sec;
   // [F] Chattering is regarded as stopped when no event occurred for this time.
   double chatter_clear_sec;
+  // [F] Chattering that continues (stays detected) for more than this time requests the MRM.
+  // Measured from the time the chattering was detected.
+  double chatter_mrm_after_sec;
 };
 
 struct AbnormalInputStatus
@@ -50,6 +53,7 @@ struct AbnormalInputStatus
   bool chatter{false};
   bool stuck{false};
   double press_duration_sec{0.0};
+  double chatter_duration_sec{0.0};
 };
 
 /**
@@ -57,8 +61,10 @@ struct AbnormalInputStatus
  *
  * Level of the status ("a higher level turns the lower level OFF"):
  *   warning   : chattering or stuck is detected (OFF when the input recovers)
- *   mrm       : the press continues for more than mrm_after_press_sec (from the press start)
- *               (OFF as soon as the button is released)
+ *   mrm       : the press continues for more than mrm_after_press_sec (from the press start),
+ *               or the chattering continues for more than chatter_mrm_after_sec
+ *               (from the detection of the chattering)
+ *               (OFF as soon as the button is released / the chattering stops)
  * The escalation from the MRM to the emergency stop is done by the system_error_monitor.
  *
  * Only a press which STARTED while the vehicle was driving is monitored.
@@ -98,6 +104,9 @@ public:
       chatter_events_.pop_front();
     }
     if (static_cast<int>(chatter_events_.size()) >= params_.chatter_count_threshold) {
+      if (!chatter_) {
+        chatter_start_ = now_sec;
+      }
       chatter_ = true;
       last_chatter_event_ = chatter_events_.back();
     }
@@ -114,10 +123,15 @@ public:
     }
 
     double elapsed = 0.0;
+    double chatter_elapsed = 0.0;
     bool mrm = false;
     if (stuck_) {
       elapsed = now_sec - press_start_;
       mrm = elapsed > params_.mrm_after_press_sec;
+    }
+    if (chatter_) {
+      chatter_elapsed = now_sec - chatter_start_;
+      mrm = mrm || (chatter_elapsed > params_.chatter_mrm_after_sec);
     }
 
     status_.mrm = mrm;
@@ -125,6 +139,7 @@ public:
     status_.chatter = chatter_;
     status_.stuck = stuck_;
     status_.press_duration_sec = elapsed;
+    status_.chatter_duration_sec = chatter_elapsed;
   }
 
   const AbnormalInputStatus & status() const {return status_;}
@@ -140,6 +155,7 @@ private:
   bool stuck_{false};
 
   bool chatter_{false};
+  double chatter_start_{0.0};
   double last_chatter_event_{0.0};
   std::deque<double> chatter_events_;
 };

@@ -62,6 +62,8 @@ ButtonManager::ButtonManager(const rclcpp::NodeOptions & options = rclcpp::NodeO
     this->declare_parameter<int>("chatter_count_threshold");
   detector_params.chatter_window_sec = this->declare_parameter<double>("chatter_window_sec");
   detector_params.chatter_clear_sec = this->declare_parameter<double>("chatter_clear_sec");
+  detector_params.chatter_mrm_after_sec =
+    this->declare_parameter<double>("chatter_mrm_after_sec");
   abnormal_input_detector_ = std::make_unique<AbnormalInputDetector>(detector_params);
   const double detection_period = this->declare_parameter<double>("abnormal_detection_period");
   const double diagnostics_period = this->declare_parameter<double>("diagnostics_period");
@@ -245,6 +247,28 @@ void ButtonManager::onTimer()
     return;
   }
   abnormal_input_detector_->update(this->now().seconds(), port_value_, is_driving_);
+
+  // Leave a history in the log (syslog) at every state change. Not logged every cycle.
+  // A press >= max_allowable_period_of_pressing (15 sec, invalid for engage) is already logged
+  // as "button stack error" by the existing ButtonState handling. It is independent of the MRM
+  // (mrm_after_press_sec), so only the warning is added here.
+  const auto & s = abnormal_input_detector_->status();
+  if (s.mrm && !prev_mrm_ && !s.stuck) {
+    // MRM by the continuing chattering (the MRM by the stuck is logged as "button stack error")
+    RCLCPP_ERROR(
+      get_logger(), "[ButtonManager::AbnormalInput][button:%s]button is chattering: MRM (%.1f sec)",
+      get_name(), s.chatter_duration_sec);
+  } else if (s.warning && !prev_warning_ && !prev_mrm_) {
+    RCLCPP_WARN(
+      get_logger(), "[ButtonManager::AbnormalInput][button:%s]%s: warning", get_name(),
+      s.stuck ? "button is stuck" : "button is chattering");
+  } else if (!s.warning && !s.mrm && (prev_warning_ || prev_mrm_)) {
+    RCLCPP_INFO(
+      get_logger(), "[ButtonManager::AbnormalInput][button:%s]button input is back to normal",
+      get_name());
+  }
+  prev_warning_ = s.warning;
+  prev_mrm_ = s.mrm;
 }
 
 void ButtonManager::checkButtonInput(diagnostic_updater::DiagnosticStatusWrapper & stat)
@@ -252,7 +276,8 @@ void ButtonManager::checkButtonInput(diagnostic_updater::DiagnosticStatusWrapper
   using diagnostic_msgs::msg::DiagnosticStatus;
   const auto & s = abnormal_input_detector_->status();
   if (s.mrm) {
-    stat.summary(DiagnosticStatus::ERROR, "button is stuck");
+    stat.summary(
+      DiagnosticStatus::ERROR, s.stuck ? "button is stuck" : "button is chattering");
   } else if (s.warning) {
     stat.summary(
       DiagnosticStatus::WARN, s.stuck ? "button is stuck" : "button is chattering");
@@ -262,6 +287,7 @@ void ButtonManager::checkButtonInput(diagnostic_updater::DiagnosticStatusWrapper
   stat.add("chatter", s.chatter);
   stat.add("stuck", s.stuck);
   stat.add("press_duration_sec", s.press_duration_sec);
+  stat.add("chatter_duration_sec", s.chatter_duration_sec);
 }
 
 bool ButtonManager::checkStateChangeWithRemovingChattering(const bool is_button_on)

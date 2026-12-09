@@ -33,6 +33,7 @@ AbnormalInputParams testParams()
   p.chatter_count_threshold = 5;
   p.chatter_window_sec = 5.0;
   p.chatter_clear_sec = 2.0;
+  p.chatter_mrm_after_sec = 30.0;
   return p;
 }
 
@@ -169,12 +170,31 @@ TEST(AbnormalInputDetector, ChatterWarning)
   EXPECT_FALSE(s.det.status().warning);
 }
 
-// T-25: chattering continues for 35 s or more -> never MRM
-TEST(AbnormalInputDetector, LongChatterNeverEscalates)
+// T-25: chattering continues for more than 30 s (from the detection) -> MRM, cleared when it stops
+TEST(AbnormalInputDetector, LongChatterEscalatesToMrm)
 {
   Sim s;
   s.run(1.0, false);
-  for (int i = 0; i < 70; ++i) {
+  // detected after the 5th event (about 3 s), so 30 s later is about 33 s (60 cycles = 36 s)
+  for (int i = 0; i < 60; ++i) {
+    s.run(0.3, true);
+    s.run(0.3, false);
+  }
+  EXPECT_TRUE(s.det.status().chatter);
+  EXPECT_TRUE(s.det.status().mrm);
+  EXPECT_FALSE(s.det.status().warning);
+  EXPECT_FALSE(s.det.status().stuck);
+  s.run(2.5, false);  // the chattering stops -> cleared
+  EXPECT_FALSE(s.det.status().mrm);
+  EXPECT_FALSE(s.det.status().warning);
+}
+
+// Chattering shorter than 30 s (from the detection) stays a warning
+TEST(AbnormalInputDetector, ChatterUnder30sIsWarningOnly)
+{
+  Sim s;
+  s.run(1.0, false);
+  for (int i = 0; i < 40; ++i) {  // 24 s in total (detected at about 3 s -> about 21 s)
     s.run(0.3, true);
     s.run(0.3, false);
     EXPECT_FALSE(s.det.status().mrm);

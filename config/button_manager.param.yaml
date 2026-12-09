@@ -20,6 +20,7 @@
 
     # If the button is pressed for the following period, 
     # it is determined that the button is ON [sec]
+    # NOTE: keep equal to engage_srv_converter.param.yaml (min_press_sec).
     pressed_period_threshold: 1.0
 
     # If the button is not pressed for the following period after it is pressed, 
@@ -28,7 +29,8 @@
 
     # If the button continues to be pressed for the following periods of time, 
     # it is determined that something unexpected has occurred [sec]
-    max_allowable_period_of_pressing: 30.0
+    # NOTE: keep equal to engage_srv_converter.param.yaml (max_press_sec).
+    max_allowable_period_of_pressing: 15.0
 
     # Button polarity. "true" is "Active-high" and "false" is "Active-low."
     active_polarity: false
@@ -51,6 +53,9 @@
     chatter_count_threshold: 5
     chatter_window_sec: 5.0
     chatter_clear_sec: 2.0
+    # Chattering which continues (stays detected) for more than the following period requests MRM
+    # [sec] (measured from the detection of the chattering. cleared when the chattering stops)
+    chatter_mrm_after_sec: 30.0
 
     # Period of the abnormal input detection [sec]
     abnormal_detection_period: 0.1

@@ -62,6 +62,9 @@ private:
   // Abnormal input (chattering / stuck) detection while driving
   bool enable_abnormal_input_detection_ = false;
   bool is_driving_ = false;
+  // Previous detector state, used to log only the state changes (not every cycle)
+  bool prev_warning_ = false;
+  bool prev_mrm_ = false;
   std::unique_ptr<button_manager::AbnormalInputDetector> abnormal_input_detector_;
   diagnostic_updater::Updater updater_;
 
