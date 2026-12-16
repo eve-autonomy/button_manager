@@ -256,9 +256,8 @@ void ButtonManager::onTimer()
   const auto & s = abnormal_input_detector_->status();
   if (s.mrm && !prev_mrm_) {
     RCLCPP_ERROR(
-      get_logger(), "[ButtonManager::AbnormalInput][button:%s]%s: MRM (%.1f sec)", get_name(),
-      s.stuck ? "button is stuck" : "button is chattering",
-      s.stuck ? s.press_duration_sec : s.chatter_duration_sec);
+      get_logger(), "[ButtonManager::AbnormalInput][button:%s]%s: detect error", get_name(),
+      s.stuck ? "button is stuck" : "button is chattering");
   } else if (s.warning && !prev_warning_ && !prev_mrm_) {
     RCLCPP_WARN(
       get_logger(), "[ButtonManager::AbnormalInput][button:%s]%s: warning", get_name(),
